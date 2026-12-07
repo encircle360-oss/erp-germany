@@ -236,7 +236,7 @@ RUN apt-get update \
 
 USER frappe
 
-ARG FRAPPE_BRANCH=v16.61.0
+ARG FRAPPE_BRANCH=v16.63.2
 ARG FRAPPE_PATH=https://github.com/frappe/frappe
 
 # Apply group permissions after app installation and cleanup, before the runtime COPY.
