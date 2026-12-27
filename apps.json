@@ -41,14 +41,14 @@
   },
   {
     "url": "https://github.com/encircle360-oss/automatisierungsbote",
-    "branch": "v0.11.3"
+    "branch": "main"
   },
   {
     "url": "https://github.com/encircle360-oss/briefbote",
-    "branch": "v0.3.4"
+    "branch": "main"
   },
   {
     "url": "https://github.com/encircle360-oss/steuerbote",
-    "branch": "v0.16.1"
+    "branch": "main"
   }
 ]
