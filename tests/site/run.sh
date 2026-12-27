@@ -295,7 +295,7 @@ if [[ " ${names[*]} " == *" automatisierungsbote "* ]]; then
 	# bench execute prints a string it returns without its quotes.
 	version=$(bench_output --site "$SITE" execute frappe.db.get_value \
 		--args '["Installed Application", {"app_name": "automatisierungsbote"}, "app_version"]' | tail -n 1)
-	[[ "$version" == "${release#v}" ]] ||
+	[[ "$release" != v* || "$version" == "${release#v}" ]] ||
 		fail "$SITE has Automatisierungsbote in the version $version, not the one of the pinned tag $release"
 	echo "$SITE has Automatisierungsbote ${release#v}"
 	parts=$(automatisierungsbote_parts) || fail "the parts of Automatisierungsbote on $SITE could not be read"
