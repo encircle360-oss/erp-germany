@@ -1,6 +1,6 @@
 """German tax identifiers: the Steuernummer per Bundesland with its 13-digit ELSTER form, its formal checks and its
 check digit, the USt-IdNr., the Wirtschafts-Identifikationsnummer, the steuerliche Identifikationsnummer, the Amtlicher
-Gemeindeschlüssel and the VAT numbers of other states.
+Gemeindeschlüssel and the VAT numbers of other states, among them those of the other member states of the EU.
 
 The rules for the Steuernummer and the steuerliche Identifikationsnummer follow the ELSTER document "Prüfung der
 Steuer- und Steueridentifikationsnummer" (Stand 16 November 2026): table 4-1 for the forms on tax notices, section 5
@@ -10,6 +10,8 @@ the family call this module instead of keeping their own copy (docs/schnittstell
 import re
 from collections import Counter
 from dataclasses import dataclass
+from string import ascii_letters, digits
+from types import MappingProxyType
 
 STATES = (
 	"Baden-Württemberg",
@@ -404,6 +406,125 @@ def is_foreign_vat_id(value: str, country_code: str) -> bool:
 	return any(re.fullmatch(rf"{re.escape(prefix)}[0-9A-Z+*]{{2,13}}", compact) for prefix in prefixes)
 
 
+# The USt-IdNr. of a business in a member state of the EU, as validate("vat_id") reads it. A plausible number has 7 to
+# 14 characters: the country code of two capital letters, then letters, digits, + or *, the pattern and lengths ERiC
+# enforces for the USt-IdNr. of a line of the Zusammenfassende Meldung (ERiC-Dokumentation 44.3.6.0,
+# Jahresdokumentation_ZMDO_2.ods, field knre_UstIdNr_Erwerber). The member states are those of the BZSt's list for the
+# confirmation (https://api.evatr.vies.bzst.de/v1/info/eu_mitgliedstaaten, retrieved 20 November 2026) without DE:
+# Greece is EL, Northern Ireland XI. How each builds its numbers is the BZSt's Merkblatt "Aufbau der
+# Umsatzsteuer-Identifikationsnummer (USt-IdNr.) in den EU-Mitgliedstaaten" (retrieved 20 November 2026), where
+# UStAE 18e.2 sends readers; where it names no letter for a position, the position is a digit. A plausible number
+# without that structure is only a warning: ERiC reports it as a Hinweis (rule 17004518), and the BZSt answers a query
+# about it with evatr-0005 or evatr-0012. For Romania the Merkblatt gives at most ten digits not beginning with 0, while
+# ERiC asks the ZM to fill short numbers up to five digits with leading zeros: such a number is plausible and gets the
+# warning.
+VAT_CHARACTERS = frozenset(ascii_letters + digits + "+*")
+VAT_MIN_LENGTH = 7
+VAT_MAX_LENGTH = 14
+COUNTRY_CODE = re.compile(r"[A-Z]{2}")
+
+
+@dataclass(frozen=True, slots=True)
+class MemberState:
+	"""A member state as the BZSt's confirmation knows it: its country code, its German name in the BZSt's list, and how
+	it builds its numbers, in the words of the Merkblatt and as a pattern over the positions after the country code."""
+
+	code: str
+	name: str
+	structure: str
+	pattern: str
+
+	def fits(self, number: str) -> bool:
+		return re.fullmatch(self.pattern, number[2:]) is not None
+
+
+_MEMBER_STATES = (
+	MemberState("AT", "Österreich", "neun, die erste Stelle muss der Buchstabe „U“ sein", r"U[0-9]{8}"),
+	MemberState(
+		"BE",
+		"Belgien",
+		"zehn, nur Ziffern; alte neunstellige USt-IdNrn. werden durch Voranstellen der Ziffer 0 ergänzt",
+		r"[0-9]{10}",
+	),
+	MemberState("BG", "Bulgarien", "neun oder zehn, nur Ziffern", r"[0-9]{9,10}"),
+	MemberState("CY", "Zypern", "neun, die letzte Stelle muss ein Buchstabe sein", r"[0-9]{8}[A-Z]"),
+	MemberState("CZ", "Tschechien", "acht, neun oder zehn, nur Ziffern", r"[0-9]{8,10}"),
+	MemberState("DK", "Dänemark", "acht, nur Ziffern", r"[0-9]{8}"),
+	MemberState("EE", "Estland", "neun, nur Ziffern", r"[0-9]{9}"),
+	MemberState("EL", "Griechenland", "neun, nur Ziffern", r"[0-9]{9}"),
+	MemberState(
+		"ES",
+		"Spanien",
+		"neun, die erste und die letzte Stelle bzw. die erste oder die letzte Stelle kann ein Buchstabe sein",
+		r"[0-9A-Z][0-9]{7}[0-9A-Z]",
+	),
+	MemberState("FI", "Finnland", "acht, nur Ziffern", r"[0-9]{8}"),
+	MemberState(
+		"FR",
+		"Frankreich",
+		"elf, nur Ziffern bzw. die erste und/oder die zweite Stelle kann ein Buchstabe sein",
+		r"[0-9A-Z]{2}[0-9]{9}",
+	),
+	MemberState("HR", "Kroatien", "elf, nur Ziffern", r"[0-9]{11}"),
+	MemberState("HU", "Ungarn", "acht, nur Ziffern", r"[0-9]{8}"),
+	MemberState(
+		"IE",
+		"Irland",
+		"acht, die zweite Stelle kann und die letzte Stelle muss ein Buchstabe sein, oder neun Stellen "
+		"(ab 01.01.2013): 1. bis 7. Stelle Ziffern, 8. Stelle Buchstaben von A bis W, 9. Stelle "
+		"Buchstaben von A bis I",
+		r"[0-9][0-9A-Z][0-9]{5}[A-Z]|[0-9]{7}[A-W][A-I]",
+	),
+	MemberState("IT", "Italien", "elf, nur Ziffern", r"[0-9]{11}"),
+	MemberState("LT", "Litauen", "neun oder zwölf, nur Ziffern", r"[0-9]{9}|[0-9]{12}"),
+	MemberState("LU", "Luxemburg", "acht, nur Ziffern", r"[0-9]{8}"),
+	MemberState("LV", "Lettland", "elf, nur Ziffern", r"[0-9]{11}"),
+	MemberState("MT", "Malta", "acht, nur Ziffern", r"[0-9]{8}"),
+	MemberState(
+		"NL",
+		"Niederlande",
+		"zwölf, Ziffern, Buchstaben und die Zeichen „+“ und „*“ in zufälliger Reihenfolge",
+		r"[0-9A-Z+*]{12}",
+	),
+	MemberState("PL", "Polen", "zehn, nur Ziffern", r"[0-9]{10}"),
+	MemberState("PT", "Portugal", "neun, nur Ziffern", r"[0-9]{9}"),
+	MemberState(
+		"RO",
+		"Rumänien",
+		"maximal zehn, nur Ziffern, Ziffernfolge nicht mit 0 beginnend",
+		r"[1-9][0-9]{0,9}",
+	),
+	MemberState(
+		"SE",
+		"Schweden",
+		"zwölf, nur Ziffern, die beiden letzten Stellen bestehen immer aus der Ziffernkombination „01“",
+		r"[0-9]{10}01",
+	),
+	MemberState("SI", "Slowenien", "acht, nur Ziffern", r"[0-9]{8}"),
+	MemberState("SK", "Slowakei", "zehn, nur Ziffern", r"[0-9]{10}"),
+	MemberState(
+		"XI",
+		"Nordirland",
+		"neun oder zwölf, nur Ziffern; für Verwaltungen und Gesundheitswesen fünf, die ersten zwei "
+		"Stellen GD oder HA",
+		r"[0-9]{9}|[0-9]{12}|(?:GD|HA)[0-9]{3}",
+	),
+)
+MEMBER_STATES: MappingProxyType[str, MemberState] = MappingProxyType(
+	{state.code: state for state in _MEMBER_STATES}
+)
+# Country codes that look like those of a member state and are not: the BZSt confirms no GB number since
+# 1 January 2021 (Northern Ireland has XI), and Greece is EL ("Fragen und Antworten" zur USt-IdNr.).
+NOT_MEMBER_CODES = {"GB": "vat_id.gb", "GR": "vat_id.gr"}
+
+
+def normalize_vat_id(value: str) -> str:
+	"""The number in capitals with nothing but letters, digits, + and *: "atu 123 456 78" is ATU12345678."""
+	if not isinstance(value, str):
+		raise TypeError(f"a VAT ID is text, not {type(value).__name__}")
+	return "".join(char for char in value if char in VAT_CHARACTERS).upper()
+
+
 BLOCKING = "blocking"
 WARNING = "warning"
 
@@ -437,13 +558,41 @@ def _tax_number_findings(value: str, state: str | None) -> list[Finding]:
 	return found
 
 
+def _vat_id_findings(value: str) -> list[Finding]:
+	"""A German USt-IdNr. (DE, nine digits, the first not 0, the last the check digit of mod_11_10) or that of another
+	member state of the EU, read as normalize_vat_id reads it."""
+	number = normalize_vat_id(value)
+	code = number[:2]
+	if not number:
+		return [Finding("vat_id.missing", BLOCKING, number)]
+	if not COUNTRY_CODE.fullmatch(code):
+		return [Finding("vat_id.country_code", BLOCKING, number)]
+	if code == "DE":
+		if not has_vat_id_format(number):
+			return [Finding("vat_id.form", BLOCKING, number)]
+		# „C1 > 0“: the BMF's Konstruktionsregeln, section „DE - Deutsche UID“, Stand November 2020.
+		if number[2] == "0":
+			return [Finding("vat_id.leading_zero", BLOCKING, number)]
+		return [] if is_vat_id(number) else [Finding("vat_id.check_digit", WARNING, number)]
+	if code in NOT_MEMBER_CODES:
+		return [Finding(NOT_MEMBER_CODES[code], WARNING, number)]
+	if code not in MEMBER_STATES:
+		return [Finding("vat_id.outside_eu", WARNING, number)]
+	if not VAT_MIN_LENGTH <= len(number) <= VAT_MAX_LENGTH:
+		return [Finding("vat_id.length", BLOCKING, number)]
+	return [] if MEMBER_STATES[code].fits(number) else [Finding("vat_id.structure", WARNING, number)]
+
+
 def validate(
 	kind: str, value: str, state: str | None = None, country_code: str | None = None
 ) -> list[Finding]:
 	"""The findings of one number, empty when it is fine. kind is tax_number (with state as name or code, needed for
-	the form of the notice), tax_id_number, vat_id, economic_id, foreign_vat_id (with country_code) or
-	municipality_key. A blocking finding means the number cannot be right; a warning, that its check digit does not
-	fit, which placeholders in sample data also cause."""
+	the form of the notice), tax_id_number, vat_id (German or of another member state of the EU), economic_id,
+	foreign_vat_id (with country_code) or municipality_key. A blocking finding means the number cannot be right; a
+	warning, that it may be right but cannot be checked as given: its check digit does not fit, which placeholders in
+	sample data also cause, it lacks the structure of its member state, or it is of no member state."""
+	if kind == "vat_id":
+		return _vat_id_findings(value if isinstance(value, str) else "")
 	value = (value or "").strip()
 	if kind == "tax_number":
 		return _tax_number_findings(value, state)
@@ -453,10 +602,6 @@ def validate(
 		if is_test_tax_id_number(value):
 			return [Finding("tax_id_number.test", WARNING, value)]
 		return [] if is_tax_id_number(value) else [Finding("tax_id_number.check_digit", WARNING, value)]
-	if kind == "vat_id":
-		if not has_vat_id_format(value):
-			return [Finding("vat_id.form", BLOCKING, value)]
-		return [] if is_vat_id(value) else [Finding("vat_id.check_digit", WARNING, value)]
 	if kind == "economic_id":
 		if not has_economic_id_format(value):
 			return [Finding("economic_id.form", BLOCKING, value)]
