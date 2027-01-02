@@ -2,6 +2,13 @@
 
 Alle nennenswerten Änderungen an ERP-Germany stehen in dieser Datei. Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen dem Schema `v<ERPNext-Version>-<Revision>` aus [Versionierung](docs/versionierung.md). Ein Release bekommt einen Abschnitt `## [16.60.0-1] - JJJJ-MM-TT`; der Workflow Release übernimmt ihn in die Release-Notes.
 
+## [16.64.1-9] - 2027-01-02
+
+### Geändert
+
+- [Automatisierungsbote v0.13.0](https://github.com/encircle360-oss/automatisierungsbote/releases/tag/v0.13.0) (vorher v0.12.0), weiter optional: Die Automatisierungs-Einstellungen eines Unternehmens (Automation Company Settings) haben den Schalter „E-Rechnungen gegenlesen“ (aus): Ist er an, wird die Seite eines PDF, das seine E-Rechnung trägt, zusätzlich gelesen und mit der E-Rechnung verglichen, die die Daten bleibt. Im Paket Belege bekommt ein geklärter Beleg auch dann einen Entwurf im Modus Vorschlag, wenn das Konto einer Zeile unsicher ist; der Entwurf nennt jede solche Zeile, und keine Regel bucht ihn ohne einen Menschen. Zeilen mit gebrochener Menge, etwa Stunden, lassen den Entwurf nicht mehr scheitern, und eine Umkehr der Steuerschuldnerschaft, deren Beleg Umsatzsteuer ausweist, wird mit einem eigenen Grund angehalten. Nach dem Update `bench migrate`, das nur diesen Schalter anlegt; es läuft kein Patch. Die Python-Abhängigkeiten der App sind unverändert.
+- Alles andere wie in 16.64.1-8. Die App `erp_germany` trägt die Version `16.64.1.9`; der Hinweis zum Status im README nennt das Image `ghcr.io/encircle360-oss/erp-germany:16.64.1-9`.
+
 ## [16.64.1-8] - 2026-12-31
 
 ### Geändert
